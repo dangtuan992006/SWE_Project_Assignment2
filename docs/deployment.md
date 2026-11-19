@@ -21,21 +21,7 @@
 
 ## 1. Cấu trúc liên kết Runtime (Runtime Topology)
 
-```text
-Trình duyệt / PWA (Khách hàng & Staff Barista)
-    │
-    │ HTTPS :443
-    ▼
-Vercel Web CDN (https://swe-project-assignment2.vercel.app)
-    │
-    │ HTTPS REST + CORS + JWT (Authorization: Bearer)
-    ▼
-Render API Service (https://brewlite-api-2tuk.onrender.com -> Container :8080)
-    │                                \
-    │ TLS / Mạng nội bộ :5432         \ HTTPS (HMAC-SHA512 + Return/IPN)
-    ▼                                  ▼
-Render Managed PostgreSQL 16      VNPay Sandbox / Mock Payment Adapter
-```
+![Sơ đồ Cấu trúc liên kết Runtime](diagrams/runtime-topology.svg)
 
 - **Dịch vụ Web (Vercel - Next.js):** Phục vụ toàn bộ 9 App Router routes (`/`, `/products/[id]`, `/cart`, `/orders`, `/orders/[id]`, `/login`, `/register`, `/staff`, `/UserProfile`) cùng static assets và `manifest.ts`. Dịch vụ Web tuyệt đối không chứa `DATABASE_URL` hay khóa bí mật thanh toán.
 - **Dịch vụ API (Render - NestJS):** Lắng nghe theo `PORT` (mặc định `8080`), cung cấp REST API, tài liệu Swagger (`/swagger`), endpoint liveness `GET /health` và tác vụ nền `OrderExpirationService` (quét hết hạn đơn `PENDING` sau 10 phút).

@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="486" viewBox="0 0 980 486" role="img" aria-labelledby="title desc">
+  <title id="title">BrewLite - Cấu trúc liên kết Runtime (Runtime Topology)</title>
+  <desc id="desc">Sơ đồ cấu trúc liên kết Runtime của hệ thống BrewLite kết nối Trình duyệt PWA, Vercel Web CDN, Render API Service, Render Managed PostgreSQL 16 và VNPay Sandbox / Mock Adapter.</desc>
+
+  <rect width="980" height="486" fill="#ffffff"/>
+  <text x="490" y="30" text-anchor="middle" font-family="Arial, sans-serif" font-size="18" font-weight="700" fill="#0f172a">Cấu trúc liên kết Runtime (Runtime Topology) — BrewLite</text>
+
+  <!-- Tầng 1: Trình duyệt / PWA -->
+  <rect x="255" y="48" width="470" height="62" fill="#f8fafc" stroke="#334155" stroke-width="2" rx="10"/>
+  <text x="490" y="75" text-anchor="middle" font-family="Arial, sans-serif" font-size="14.5" font-weight="700" fill="#0f172a">Trình duyệt / PWA (Khách hàng &amp; Staff Barista)</text>
+  <text x="490" y="97" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" fill="#334155">Thiết bị di động &amp; Desktop (Web App / Staff Portal /staff)</text>
+
+  <!-- Mũi tên 1 -->
+  <path d="M490 110 V148" stroke="#2563eb" stroke-width="2.2" fill="none"/>
+  <polygon points="485,146 490,156 495,146" fill="#2563eb"/>
+  <text x="504" y="137" text-anchor="start" font-family="Arial, sans-serif" font-size="12" font-weight="700" fill="#1d4ed8">HTTPS :443</text>
+
+  <!-- Tầng 2: Vercel Web CDN -->
+  <rect x="195" y="156" width="590" height="74" fill="#dbeafe" stroke="#2563eb" stroke-width="2" rx="10"/>
+  <text x="490" y="180" text-anchor="middle" font-family="Arial, sans-serif" font-size="14.5" font-weight="700" fill="#1e3a8a">Vercel Web CDN (Next.js 16 — apps/web)</text>
+  <text x="490" y="200" text-anchor="middle" font-family="Consolas, monospace" font-size="12" fill="#1d4ed8">https://swe-project-assignment2.vercel.app</text>
+  <text x="490" y="219" text-anchor="middle" font-family="Arial, sans-serif" font-size="11.5" fill="#334155">9 App Router routes, static assets &amp; manifest.ts (Không chứa DATABASE_URL / Secret)</text>
+
+  <!-- Mũi tên 2 -->
+  <path d="M490 230 V270" stroke="#16a34a" stroke-width="2.2" fill="none"/>
+  <polygon points="485,268 490,278 495,268" fill="#16a34a"/>
+  <text x="504" y="258" text-anchor="start" font-family="Arial, sans-serif" font-size="12" font-weight="700" fill="#15803d">HTTPS REST + CORS + JWT (Authorization: Bearer)</text>
+
+  <!-- Tầng 3: Render API Service -->
+  <rect x="175" y="278" width="630" height="76" fill="#dcfce7" stroke="#16a34a" stroke-width="2" rx="10"/>
+  <text x="490" y="302" text-anchor="middle" font-family="Arial, sans-serif" font-size="14.5" font-weight="700" fill="#14532d">Render API Service (NestJS 12 — apps/api -&gt; Container :8080)</text>
+  <text x="490" y="322" text-anchor="middle" font-family="Consolas, monospace" font-size="12" fill="#15803d">https://brewlite-api-2tuk.onrender.com</text>
+  <text x="490" y="342" text-anchor="middle" font-family="Arial, sans-serif" font-size="11.5" fill="#334155">REST Controllers, Swagger (/swagger), Health (GET /health), OrderExpirationService</text>
+
+  <!-- Nhánh trái: API -> PostgreSQL -->
+  <path d="M360 354 V382 H235 V400" stroke="#0284c7" stroke-width="2.2" fill="none"/>
+  <polygon points="230,398 235,408 240,398" fill="#0284c7"/>
+  <text x="346" y="373" text-anchor="end" font-family="Arial, sans-serif" font-size="12" font-weight="700" fill="#0369a1">TLS / Mạng nội bộ :5432</text>
+
+  <!-- Nhánh phải: API -> VNPay / Mock -->
+  <path d="M620 354 V382 H745 V400" stroke="#d97706" stroke-width="2.2" fill="none"/>
+  <polygon points="740,398 745,408 750,398" fill="#d97706"/>
+  <text x="634" y="373" text-anchor="start" font-family="Arial, sans-serif" font-size="12" font-weight="700" fill="#b45309">HTTPS (HMAC-SHA512 + Return/IPN)</text>
+
+  <!-- Tầng 4 Trái: PostgreSQL 16 -->
+  <rect x="40" y="408" width="390" height="62" fill="#f0f9ff" stroke="#0284c7" stroke-width="2" rx="10"/>
+  <text x="235" y="433" text-anchor="middle" font-family="Arial, sans-serif" font-size="14" font-weight="700" fill="#0c4a6e">Render Managed PostgreSQL 16</text>
+  <text x="235" y="455" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" fill="#334155">Lưu trữ bền vững 12 bảng Prisma ORM (Private Network)</text>
+
+  <!-- Tầng 4 Phải: VNPay Sandbox / Mock -->
+  <rect x="550" y="408" width="390" height="62" fill="#fef3c7" stroke="#d97706" stroke-width="2" rx="10"/>
+  <text x="745" y="433" text-anchor="middle" font-family="Arial, sans-serif" font-size="14" font-weight="700" fill="#78350f">VNPay Sandbox / Mock Payment Adapter</text>
+  <text x="745" y="455" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" fill="#334155">Production: PAYMENT_PROVIDER=VNPAY | Local: MOCK</text>
+</svg>
