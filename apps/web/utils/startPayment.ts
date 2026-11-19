@@ -1,4 +1,4 @@
-import type { PaymentProvider } from '../types/brewlite';
+import type { PaymentMethod, PaymentProvider } from '../types/brewlite';
 import { ApiError, apiClient } from './apiClient';
 import { startVnpayPayment } from './startVnpayPayment';
 
@@ -8,13 +8,14 @@ export async function startPayment(
   key: string,
   saveKey: (key: string) => void,
   simulateFailure = false,
+  paymentMethod: PaymentMethod = 'BANK_CARD',
 ) {
   if (provider === 'VNPAY') return startVnpayPayment(orderId, key, saveKey);
   if (provider !== 'MOCK') throw new Error('Chế độ thanh toán không hợp lệ.');
   try {
     const result = await apiClient.post<{ orderId: string; status: string }>('/payments', {
       orderId,
-      paymentMethod: 'BANK_CARD',
+      paymentMethod,
       simulateFailure,
     }, { headers: { 'Idempotency-Key': key }, handledError: true });
     if (result.orderId !== orderId || !['PAID', 'PREPARING', 'READY', 'COMPLETED'].includes(result.status)) {

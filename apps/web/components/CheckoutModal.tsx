@@ -2,7 +2,8 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import type { CartItem } from "@/types/brewlite";
+import type { CartItem, PaymentMethod } from "@/types/brewlite";
+import MockPaymentMethodSelector from "@/components/MockPaymentMethodSelector";
 import { apiClient, ApiError } from "@/utils/apiClient";
 import { startPayment } from "@/utils/startPayment";
 import { usePaymentProvider } from "@/hooks/usePaymentProvider";
@@ -78,6 +79,7 @@ export default function CheckoutModal({
     totalAmount,
   });
   const [isApplyingVoucher, setIsApplyingVoucher] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("E_WALLET");
   const [simulateFailure, setSimulateFailure] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -250,6 +252,7 @@ export default function CheckoutModal({
           savePendingCheckout(checkout);
         },
         simulateFailure,
+        paymentMethod,
       );
       if (destination.kind === "order") {
         router.push(`/orders/${encodeURIComponent(destination.orderId)}`);
@@ -360,15 +363,23 @@ export default function CheckoutModal({
             </p>
 
             {provider === "MOCK" && (
-              <label className="mt-2.5 flex items-center gap-2 cursor-pointer border-t border-amber-200/60 pt-2 text-xs font-medium text-amber-950">
-                <input
-                  type="checkbox"
-                  checked={simulateFailure}
-                  onChange={(e) => setSimulateFailure(e.target.checked)}
-                  className="h-4 w-4 rounded border-amber-300 text-amber-800 focus:ring-amber-500"
+              <>
+                <MockPaymentMethodSelector
+                  value={paymentMethod}
+                  onChange={setPaymentMethod}
+                  name="checkout-mock-payment-method"
+                  disabled={isSubmitting}
                 />
-                <span>Mô phỏng thanh toán thất bại (simulateFailure để kiểm thử Task 8)</span>
-              </label>
+                <label className="mt-2.5 flex items-center gap-2 cursor-pointer border-t border-amber-200/60 pt-2 text-xs font-medium text-amber-950">
+                  <input
+                    type="checkbox"
+                    checked={simulateFailure}
+                    onChange={(e) => setSimulateFailure(e.target.checked)}
+                    className="h-4 w-4 rounded border-amber-300 text-amber-800 focus:ring-amber-500"
+                  />
+                  <span>Mô phỏng thanh toán thất bại (simulateFailure để kiểm thử Task 8)</span>
+                </label>
+              </>
             )}
           </div>
 

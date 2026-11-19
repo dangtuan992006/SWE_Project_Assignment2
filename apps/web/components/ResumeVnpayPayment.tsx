@@ -7,6 +7,8 @@ import { reconcileVnpayOrder } from "@/utils/vnpayReconciliation";
 import { startPayment } from "@/utils/startPayment";
 import { apiClient } from "@/utils/apiClient";
 import { usePaymentProvider } from "@/hooks/usePaymentProvider";
+import type { PaymentMethod } from "@/types/brewlite";
+import MockPaymentMethodSelector from "@/components/MockPaymentMethodSelector";
 
 type Props = {
   orderId: string;
@@ -19,6 +21,7 @@ export default function ResumeVnpayPayment({ orderId, failed, expired = false }:
   const { provider, error: configurationError } = usePaymentProvider();
   const submitting = useRef(false);
   const [loading, setLoading] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("E_WALLET");
   const [error, setError] = useState("");
 
   const resumePayment = async (checkOnly = false) => {
@@ -68,6 +71,8 @@ export default function ResumeVnpayPayment({ orderId, failed, expired = false }:
       const destination = await startPayment(
         provider, orderId, key,
         (retryKey) => localStorage.setItem(storageKey, retryKey),
+        false,
+        paymentMethod,
       );
       if (destination.kind === "order") {
         window.location.reload();
@@ -97,6 +102,14 @@ export default function ResumeVnpayPayment({ orderId, failed, expired = false }:
           ? "Bạn có thể thử thanh toán lại cho đơn này. Giỏ hàng vẫn được giữ nguyên."
           : "Nếu đã đóng hoặc rời trang VNPay, bạn có thể quay lại giao dịch đang chờ. Nếu vừa trả tiền, hãy kiểm tra trạng thái trước.")}
       </p>
+      {provider === "MOCK" && !expired && (
+        <MockPaymentMethodSelector
+          value={paymentMethod}
+          onChange={setPaymentMethod}
+          name={`resume-mock-payment-method-${orderId}`}
+          disabled={loading}
+        />
+      )}
       {error && (
         <p role="alert" className="mt-3 text-sm font-medium text-red-800">
           {error}
