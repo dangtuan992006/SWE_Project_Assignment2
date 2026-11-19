@@ -6,7 +6,7 @@ actor "Khách hàng\n(Customer)" as Customer
 participant "Next.js UI\n(PWA, mobile-first)" as UI
 participant "NestJS API\n(Guard · Pipe · Service)" as API
 database "Database\n(PostgreSQL)" as DB
-participant "Payment Service\n(Mock Gateway)" as PAY
+participant "Payment Gateway\n(Mock / VNPay)" as PAY
 
 == Giai đoạn 1 - Chuẩn bị thanh toán (Bước 3-4 của Happy Path) ==
 
@@ -15,45 +15,41 @@ alt Chưa có JWT trong phiên (E1)
   UI --> Customer : Lưu giỏ hàng (localStorage), chuyển tới /login?redirect=/cart
   note right of UI : Kết thúc nhánh. Sau khi đăng nhập,\nkhách quay lại Giỏ hàng và bấm "Thanh toán" lại.
 else Đã đăng nhập
-  UI --> Customer : Hiển thị màn hình Thanh toán (tổng tiền, chọn Ví / Thẻ)
+  UI --> Customer : Mở CheckoutModal (tổng tiền, voucher, ghi chú, chọn Ví E_WALLET / Thẻ BANK_CARD)
 end
 Customer -> UI : Chọn phương thức (Ví điện tử / Thẻ), bấm "Xác nhận trả"
-alt Thiết bị đang offline (E4a)
-  UI --> Customer : Vô hiệu hóa nút, báo "Không có kết nối mạng"
-else Có mạng
-  UI -> UI : Khóa nút (loading, chống bấm đúp - E5)\nSinh Idempotency-Key K = UUID v4 cho lượt thanh toán này
-end
+UI -> UI : Khóa nút (loading, chống bấm đúp - E5)\nSinh checkoutKey & paymentKey (UUID v4), lưu pendingCheckout vào localStorage
 
 == Giai đoạn 2 - Tạo đơn hàng PENDING (FR-12) ==
 
-UI -> API : POST /orders\nAuthorization: Bearer JWT, Idempotency-Key: K\n{items[{productId, size, toppings[], qty}], voucherCode?, paymentMethod}
+UI -> API : POST /orders\nAuthorization: Bearer JWT, Idempotency-Key: checkoutKey\n{items[{productId, size, toppingIds?, quantity}], voucherCode?, note?}
 API -> API : JwtAuthGuard: kiểm tra chữ ký và thời hạn token (NFR-03)
 alt JWT thiếu / sai / hết hạn (E1)
   API --> UI : 401 Unauthorized
   UI --> Customer : Chuyển tới /login, giữ nguyên giỏ hàng
 else JWT hợp lệ
-  API -> API : ValidationPipe: items không rỗng, qty > 0, size thuộc S/M/L,\nphương thức hợp lệ (NFR-07)
+  API -> API : ValidationPipe: items không rỗng, quantity >= 1, size thuộc S/M/L (NFR-07)
   alt Dữ liệu không hợp lệ
     API --> UI : 400 Bad Request {errors[]}
     UI --> Customer : Hiển thị lỗi, cho sửa giỏ hàng
   else Dữ liệu hợp lệ
-    API -> DB : SELECT order WHERE user_id = me AND idempotency_key = K
+    API -> DB : SELECT order WHERE user_id = me AND checkout_key = checkoutKey
     DB --> API : kết quả
-    alt Đã có đơn với khóa K (client gửi lại - E4b)
-      API --> UI : 200 OK {orderId, status, total} (trả lại đơn cũ, không tạo mới)
-    else Chưa có đơn với khóa K
+    alt Đã có đơn với checkoutKey (client gửi lại - E4b)
+      API --> UI : 200 OK {orderId, orderCode, status, totalAmount} (trả lại đơn cũ, không tạo mới)
+    else Chưa có đơn với checkoutKey
       API -> DB : BEGIN TRANSACTION (NFR-10)
       API -> DB : SELECT products, toppings, voucher (giá, stock, version) từ DB
       DB --> API : dữ liệu sản phẩm
       API -> API : Tính lại thành tiền, giảm giá, tổng tiền ở backend\n(không nhận tổng tiền từ client - AC-12.3)
-      alt Có món stock < qty (E2a)
+      alt Có món stock < quantity (E2a)
         API -> DB : ROLLBACK
         API --> UI : 409 Conflict {outOfStock[{productId, remaining}]}
         UI --> Customer : Báo "Món X chỉ còn N / đã hết", yêu cầu sửa giỏ (A2)
       else Đủ hàng
-        API -> DB : INSERT orders (PENDING, total, idempotency_key = K)\nINSERT order_items (giá tại thời điểm đặt)
+        API -> DB : INSERT orders (PENDING, totalAmount, checkout_key = checkoutKey)\nINSERT order_items (giá tại thời điểm đặt)
         API -> DB : COMMIT
-        API --> UI : 201 Created {orderId, status = PENDING, total}
+        API --> UI : 201 Created {orderId, orderCode, status = PENDING, totalAmount}
       end
     end
   end
@@ -61,55 +57,47 @@ end
 
 == Giai đoạn 3 - Thanh toán không tiền mặt, idempotent (FR-13) ==
 
-UI -> API : POST /payments\nAuthorization: Bearer JWT, Idempotency-Key: K\n{orderId, method = WALLET | CARD}
+UI -> API : POST /payments ({orderId, paymentMethod = E_WALLET | BANK_CARD, simulateFailure?})\nhoặc POST /payments/vnpay/create ({orderId})\nAuthorization: Bearer JWT, Idempotency-Key: paymentKey
 API -> API : JwtAuthGuard + ValidationPipe (giống Giai đoạn 2)
 note right of API : Thất bại -> 401 / 400, UI xử lý như trên
 API -> DB : SELECT order WHERE id = orderId
 DB --> API : order
-alt Đơn của người khác / đã ở trạng thái kết thúc (AC-13.5)
+alt Đơn của người khác / đã ở trạng thái kết thúc / quá 3 lần thử (AC-13.5)
   API --> UI : 403 Forbidden hoặc 409 Conflict
   UI --> Customer : Báo lỗi, về Lịch sử đơn hàng
-else Đơn của tôi, trạng thái PENDING
-  API -> DB : SELECT idempotency_keys WHERE user_id, endpoint = POST /payments, key = K
-  DB --> API : bản ghi khóa (nếu có)
-  alt Khóa K đã hoàn tất (gửi lại - E4b, E5)
-    API --> UI : Trả lại ĐÚNG response đã lưu (kèm header Idempotent-Replayed: true)
-    note right of API : Không gọi Payment Service lần nữa,\nkhông trừ tiền lần hai (AC-13.4)
-  else Khóa K đang xử lý (request song song)
-    API --> UI : 409 Conflict "Đang xử lý"
-    UI --> Customer : Hiển thị "Đang xác nhận kết quả..."
-  else Khóa K mới
-    API -> DB : INSERT idempotency_keys (K, IN_PROGRESS)\nINSERT payments (PENDING, amount, method)
-    API -> PAY : POST /charge {amount, method}\nIdempotency-Key: K
-    alt Cổng thanh toán timeout (E4c)
-      PAY --x API : Không phản hồi trong thời gian cho phép
-      API --> UI : 202 Accepted {status = PENDING, message = "Đang xử lý"}
-      UI --> Customer : "Đang xác nhận kết quả...", tự gửi lại với CÙNG khóa K\n(tối đa vài lần, giãn cách tăng dần)
+else Đơn của tôi, trạng thái PENDING hoặc PAYMENT_FAILED
+  API -> DB : SELECT payment WHERE idempotency_key = paymentKey
+  DB --> API : bản ghi payment (nếu có)
+  alt Khóa paymentKey đã xử lý (gửi lại - E4b, E5)
+    API --> UI : Trả lại ĐÚNG kết quả cũ (kèm header Idempotent-Replayed: true)
+    note right of API : Không thu tiền / không trừ kho lần hai (AC-13.4)
+  else Khóa paymentKey mới
+    API -> PAY : Xử lý thanh toán Mock (in-process) hoặc Redirect / IPN VNPay Sandbox
+    alt Giao dịch VNPay đang chờ xác nhận / đối soát (E4c)
+      PAY --> API : Chưa có kết quả cuối (chờ IPN hoặc gọi POST /payments/vnpay/reconcile)
+      API --> UI : Giữ trạng thái PENDING (kèm paymentUrl nếu còn hạn)
+      UI --> Customer : "Đang xác nhận kết quả...", kiểm tra / đối soát trạng thái đơn
     else Thanh toán thành công
-      PAY --> API : 200 {transactionId, status = SUCCESS}
+      PAY --> API : Xác nhận thu tiền thành công (Mock / VNPay IPN 00)
       API -> DB : BEGIN TRANSACTION (NFR-10)
-      API -> DB : UPDATE products SET stock = stock - qty, version = version + 1\nWHERE id = :id AND version = :v AND stock >= qty (optimistic locking)
-      DB --> API : số dòng cập nhật
-      alt Cập nhật tồn kho thất bại (tranh món cuối cùng - E2b)
-        API -> DB : ROLLBACK
-        API -> DB : UPDATE orders SET CANCELLED; UPDATE payments SET REFUNDED\nLưu response 409 cho khóa K
-        API -> PAY : POST /refund {transactionId}
-        API --> UI : 409 Conflict {code = OUT_OF_STOCK, status = CANCELLED}
-        UI --> Customer : Báo hết hàng, đã hoàn tiền, giữ giỏ hàng để chọn món khác
+      API -> DB : SELECT order, voucher, products, ingredients FOR UPDATE\nKiểm tra hạn 10 phút & trừ products.stock (version + 1) + ingredients.stock (recipe_items)
+      DB --> API : kết quả kiểm tra & trừ tồn kho
+      alt Hết hàng / hết voucher / quá hạn 10 phút sau khi thanh toán (E2b)
+        API -> DB : MOCK: ROLLBACK (chưa thu tiền)\nVNPAY: UPDATE orders SET CANCELLED; UPDATE payments SET SUCCESS (errorCode = REFUND_REQUIRED)
+        API --> UI : 409 Conflict (MOCK: OUT_OF_STOCK) / VNPAY: ghi nhận chờ hoàn tiền
+        UI --> Customer : Báo hết hàng / quá hạn, giữ giỏ hàng hoặc chờ nhân viên hoàn tiền
       else Trừ tồn kho thành công
-        API -> DB : UPDATE orders SET PAID; UPDATE payments SET SUCCESS (transactionId)\nINSERT loyalty_transactions; UPDATE users.loyalty_points; ghi nhận lượt dùng voucher
-        API -> DB : Lưu response 200 cho khóa K (IDEMPOTENCY: DONE)
+        API -> DB : INSERT ingredient_audit_logs (ORDER_DEDUCT); UPDATE orders SET PAID (paid_ingredient_deductions);\nINSERT/UPDATE payments SET SUCCESS; INSERT loyalty_transactions; UPDATE users.loyalty_points; UPDATE vouchers.used_count + 1
         API -> DB : COMMIT
-        API --> UI : 200 OK {orderId, status = PAID, total, loyaltyPointsEarned}
-        UI -> UI : Xóa giỏ hàng
+        API --> UI : 200 OK {replayed: false, orderId, orderNumber, status = PAID, totalAmount, payment}
       end
-    else Thanh toán thất bại - hết tiền, thẻ bị từ chối (E3)
-      PAY --> API : 402 {code, reason}
-      API -> DB : UPDATE payments SET FAILED; UPDATE orders SET PAYMENT_FAILED\nLưu response 402 cho khóa K
+    else Thanh toán thất bại - bị từ chối (E3)
+      PAY --> API : Giao dịch bị từ chối (simulateFailure / VNPay lỗi)
+      API -> DB : INSERT/UPDATE payments SET FAILED;\nUPDATE orders SET PAYMENT_FAILED (hoặc CANCELLED nếu lần thử thứ 3)
       note right of API : Không trừ tồn kho, không cộng điểm, không dùng voucher
-      API --> UI : 402 Payment Required {code, message}
+      API --> UI : 402 Payment Required {code = PAYMENT_FAILED, message, orderId, attemptNumber}
       UI --> Customer : Báo lỗi, giữ giỏ hàng, hiện "Thử lại" / "Đổi phương thức"
-      note over UI, API : Thử lại = khóa K mới, đơn PAYMENT_FAILED -> PENDING, tối đa 3 lần;\nquá 3 lần: đơn CANCELLED, khách về Giỏ hàng.
+      note over UI, API : Thử lại = sinh paymentKey mới, đơn PAYMENT_FAILED -> PENDING, tối đa 3 lần;\nlần thử thứ 3 thất bại: đơn chuyển sang CANCELLED.
     end
   end
 end
@@ -117,15 +105,16 @@ end
 == Giai đoạn 4 - Thông báo kết quả cuối cùng (FR-14) ==
 
 UI -> API : GET /orders/{orderId}\nAuthorization: Bearer JWT
-API -> DB : SELECT order, order_items WHERE id AND user_id = me
+API -> DB : SELECT order, order_items, refund_request WHERE id AND user_id = me
 DB --> API : order
-API --> UI : 200 OK {orderId, status, total, items[]}
-alt status = PAID
-  UI --> Customer : Màn hình xác nhận: dấu tick, mã đơn #id, trạng thái PAID,\n"Mời tới quầy lấy nước", nút "Về trang chủ" / "Xem lịch sử"
+API --> UI : 200 OK {orderId, orderCode, status, totalAmount, paymentExpiresAt, items[]}
+alt status = PAID (hoặc PREPARING / READY / COMPLETED)
+  UI -> UI : Xóa giỏ hàng & pendingCheckout (completePaidCheckout)
+  UI --> Customer : Màn hình xác nhận: dấu tick, mã đơn #orderCode, trạng thái PAID,\n"Mời tới quầy lấy nước", nút "Về trang chủ" / "Xem lịch sử"
 else status = PAYMENT_FAILED hoặc CANCELLED
-  UI --> Customer : Thông báo lỗi rõ ràng và nút "Thử lại" / "Về giỏ hàng"
+  UI --> Customer : Thông báo lỗi rõ ràng và nút "Thử thanh toán lại" (nếu < 3 lần & còn hạn) / "Về giỏ hàng"
 else status = PENDING (chưa có kết quả)
-  UI --> Customer : "Chưa xác nhận được thanh toán", nút kiểm tra lại;\nxem trạng thái tại Lịch sử đơn hàng
+  UI --> Customer : Đếm ngược hạn 10 phút, tự động poll (3s/lần) & nút "Kiểm tra trạng thái" / "Tiếp tục thanh toán"
 end
 
 @enduml
