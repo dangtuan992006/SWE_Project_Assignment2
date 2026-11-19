@@ -28,6 +28,11 @@ Quy ước:
 | 4   | `-createdAt`   | DateTime      | Bắt buộc           | Thời điểm tạo danh mục.    |
 | 5   | `-updatedAt`   | DateTime      | Bắt buộc           | Thời điểm cập nhật gần nhất|
 
+**Danh sách các method chính:**
+
+- `+addProduct(product: Product): void`: Gắn sản phẩm đồ uống vào danh mục phân loại.
+- `+updateInfo(name: String, desc: String): void`: Cập nhật tên và mô tả danh mục.
+
 ### 2.1.2. Lớp User
 
 **Tác dụng:** Lưu thông tin tài khoản, vai trò RBAC (`CUSTOMER`, `BARISTA`, `ADMIN`) và số dư điểm thưởng hiện tại của người dùng.
@@ -119,6 +124,10 @@ Quy ước:
 | 6   | `-unitPrice`        | Decimal | Bắt buộc, không âm            | Bản chụp giá một ly đã gồm topping.                               |
 | 7   | `-subtotal`         | Decimal | Bắt buộc, không âm            | Thành tiền của dòng món (`unitPrice × quantity`).                 |
 
+**Danh sách các method chính:**
+
+- `+calculateSubtotal(): Decimal`: Tính thành tiền dòng món (`unitPrice × quantity`, trong đó `unitPrice` đã gồm giá size và topping tại thời điểm đặt).
+
 ### 2.1.6. Lớp Payment
 
 **Tác dụng:** Ghi nhận thông tin và kết quả của từng lần thử thanh toán cho `Order`, hỗ trợ cả `MOCK` và `VNPAY` Sandbox (`provider`, `paymentUrl`, `expiresAt`).
@@ -168,6 +177,12 @@ Quy ước:
 | 12  | `-createdAt`     | DateTime        | Bắt buộc                   | Thời điểm tạo voucher.                                                    |
 | 13  | `-updatedAt`     | DateTime        | Bắt buộc                   | Thời điểm cập nhật gần nhất.                                              |
 
+**Danh sách các method chính:**
+
+- `+isApplicable(subtotal: Decimal, now: DateTime): Boolean`: Kiểm tra mã khuyến mãi còn hiệu lực, chưa vượt `usageLimit` và đạt `minOrderValue`.
+- `+calculateDiscount(subtotal: Decimal): Decimal`: Tính số tiền giảm giá theo `FIXED_AMOUNT` hoặc `PERCENTAGE` (có trần `maxDiscount`).
+- `+recordUsage(): void`: Tăng `usedCount` thêm 1 khi đơn hàng thanh toán thành công (`PAID`).
+
 ### 2.1.8. Lớp LoyaltyTransaction
 
 **Tác dụng:** Ghi nhận toàn bộ lịch sử biến động điểm thưởng (`EARN` khi thanh toán đơn hàng thành công và `REDEEM` khi đổi điểm lấy voucher).
@@ -178,6 +193,11 @@ Quy ước:
 | 2   | `-points`      | Integer         | Bắt buộc           | Số điểm cộng (`EARN`) hoặc trừ (`REDEEM`).                                            |
 | 3   | `-type`        | TransactionType | Bắt buộc           | Loại giao dịch điểm: `EARN` (từ đơn hàng) hoặc `REDEEM` (đổi mã giảm giá).            |
 | 4   | `-createdAt`   | DateTime        | Bắt buộc           | Thời điểm phát sinh giao dịch điểm.                                                   |
+
+**Danh sách các method chính:**
+
+- `+{static} createEarned(user: User, order: Order, points: Integer): LoyaltyTransaction`: Tạo giao dịch cộng điểm thưởng (`EARN`) gắn với đơn hàng đã thanh toán.
+- `+{static} createRedeemed(user: User, points: Integer): LoyaltyTransaction`: Tạo giao dịch trừ điểm thưởng (`REDEEM`) khi khách đổi điểm lấy voucher.
 
 ### 2.1.9. Lớp Ingredient
 
@@ -193,6 +213,11 @@ Quy ước:
 | 6   | `-createdAt`    | DateTime | Bắt buộc                | Thời điểm tạo nguyên liệu.                                |
 | 7   | `-updatedAt`    | DateTime | Bắt buộc                | Thời điểm cập nhật gần nhất.                              |
 
+**Danh sách các method chính:**
+
+- `+adjustStock(delta: Decimal): void`: Điều chỉnh tăng/giảm tồn kho nguyên liệu khi nhập kho, kiểm kê hoặc pha chế.
+- `+isLowStock(): Boolean`: Kiểm tra lượng tồn kho nguyên liệu có chạm hoặc thấp hơn ngưỡng cảnh báo (`stock <= minThreshold`) hay không.
+
 ### 2.1.10. Lớp RecipeItem
 
 **Tác dụng:** Bảng định mức công thức nối giữa `Product` và `Ingredient` theo từng kích cỡ (`S`, `M`, `L`), phục vụ tự động trừ nguyên liệu và tính số ly khả dụng (`Product.stock`).
@@ -204,6 +229,11 @@ Quy ước:
 | 3   | `-amount`      | Decimal  | Bắt buộc                                        | Định lượng nguyên liệu tiêu hao cho 1 ly kích cỡ này.|
 | 4   | `-createdAt`   | DateTime | Bắt buộc                                        | Thời điểm tạo công thức.                            |
 | 5   | `-updatedAt`   | DateTime | Bắt buộc                                        | Thời điểm cập nhật công thức gần nhất.              |
+
+**Danh sách các method chính:**
+
+- `+calcRequiredAmount(qty: Integer): Decimal`: Tính tổng lượng nguyên liệu cần tiêu hao cho số lượng ly đặt (`amount × quantity`).
+- `+calcPossibleCups(stock: Decimal): Integer`: Tính số ly tối đa có thể pha chế từ lượng nguyên liệu tồn kho hiện có (`floor(availableStock / amount)`).
 
 ### 2.1.11. Lớp RefundRequest
 
@@ -219,6 +249,11 @@ Quy ước:
 | 6   | `-processedAt` | DateTime [0..1]     | Không bắt buộc               | Thời điểm duyệt xử lý hoàn tiền.                                       |
 | 7   | `-createdAt`   | DateTime            | Bắt buộc                     | Thời điểm tạo yêu cầu.                                                 |
 | 8   | `-updatedAt`   | DateTime            | Bắt buộc                     | Thời điểm cập nhật gần nhất.                                           |
+
+**Danh sách các method chính:**
+
+- `+approve(staff: String): void`: Nhân viên (`BARISTA`/`ADMIN`) phê duyệt yêu cầu hủy đơn và hoàn tiền/điểm (`status = APPROVED`).
+- `+reject(staff: String, reason: String): void`: Nhân viên từ chối yêu cầu hoàn tiền kèm lý do (`status = REJECTED`).
 
 ### 2.1.12. Lớp IngredientAuditLog
 
@@ -237,6 +272,10 @@ Quy ước:
 | 9   | `-reason`         | String [0..1]       | Không bắt buộc     | Lý do hoặc mã đơn hàng phát sinh biến động.                          |
 | 10  | `-performedBy`    | String [0..1]       | Không bắt buộc     | Tên nhân viên (`fullName`/`email`) hoặc hệ thống thực hiện thao tác. |
 | 11  | `-createdAt`      | DateTime            | Bắt buộc           | Thời điểm phát sinh log.                                             |
+
+**Danh sách các method chính:**
+
+- `+{static} recordLog(action: IngredientLogAction, delta: Decimal): IngredientAuditLog`: Ghi nhận bản ghi kiểm toán biến động tồn kho nguyên liệu (snapshot tên, đơn vị, tồn kho trước/sau và người thực hiện).
 
 ## 3. Các Enum
 

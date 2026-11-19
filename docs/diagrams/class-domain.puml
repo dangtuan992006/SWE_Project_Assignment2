@@ -11,6 +11,9 @@ class Category {
   - description: String [0..1]
   - createdAt: DateTime
   - updatedAt: DateTime
+  --
+  + addProduct(product: Product): void
+  + updateInfo(name: String, desc: String): void
 }
 
 class User {
@@ -137,6 +140,9 @@ class Ingredient {
   - minThreshold: Decimal = 100
   - createdAt: DateTime
   - updatedAt: DateTime
+  --
+  + adjustStock(delta: Decimal): void
+  + isLowStock(): Boolean
 }
 
 class RecipeItem {
@@ -145,6 +151,9 @@ class RecipeItem {
   - amount: Decimal
   - createdAt: DateTime
   - updatedAt: DateTime
+  --
+  + calcRequiredAmount(qty: Integer): Decimal
+  + calcPossibleCups(stock: Decimal): Integer
 }
 
 class RefundRequest {
@@ -156,6 +165,9 @@ class RefundRequest {
   - processedAt: DateTime [0..1]
   - createdAt: DateTime
   - updatedAt: DateTime
+  --
+  + approve(staff: String): void
+  + reject(staff: String, reason: String): void
 }
 
 class IngredientAuditLog {
@@ -170,6 +182,8 @@ class IngredientAuditLog {
   - reason: String [0..1]
   - performedBy: String [0..1]
   - createdAt: DateTime
+  --
+  + {static} recordLog(action: IngredientLogAction, delta: Decimal): IngredientAuditLog
 }
 
 enum Role {
